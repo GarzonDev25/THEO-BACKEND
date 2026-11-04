@@ -35,8 +35,7 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
     if (
         typeof cliente_nombre !== 'string' ||
         !cliente_nombre.trim() ||
-        !['Efectivo', 'Transferencia'].includes(metodo_pago) ||
-        !['Domicilio', 'Mesa'].includes(tipo_pedido) ||
+        !['Domicilio', 'Mesa', 'Recoger'].includes(tipo_pedido) ||
         !Array.isArray(productos) ||
         productos.length === 0
     ) {
@@ -45,16 +44,43 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
         });
     }
 
+    // Validar teléfono para pedidos a domicilio y recoger
+    if (
+        ['Domicilio', 'Recoger'].includes(tipo_pedido) &&
+        (
+            typeof cliente_telefono !== 'string' ||
+            !cliente_telefono.trim()
+        )
+    ) {
+        return res.status(400).json({
+            mensaje: 'El teléfono es obligatorio'
+        });
+    }
+
+    // Validar dirección para domicilio
     if (
         tipo_pedido === 'Domicilio' &&
-        (typeof cliente_direccion !== 'string' ||
-            !cliente_direccion.trim())
+        (
+            typeof cliente_direccion !== 'string' ||
+            !cliente_direccion.trim()
+        )
     ) {
         return res.status(400).json({
             mensaje: 'La dirección es obligatoria para domicilios'
         });
     }
 
+    // Validar método de pago para domicilio
+    if (
+        tipo_pedido === 'Domicilio' &&
+        !['Efectivo', 'Transferencia'].includes(metodo_pago)
+    ) {
+        return res.status(400).json({
+            mensaje: 'Selecciona un método de pago válido'
+        });
+    }
+
+    // Validar número de mesa
     if (
         tipo_pedido === 'Mesa' &&
         (!Number.isInteger(numero_mesa) || numero_mesa < 1)
@@ -207,10 +233,10 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
             RETURNING *`,
             [
                 cliente_nombre.trim(),
-                cliente_direccion || null,
-                cliente_telefono || null,
-                metodo_pago,
-                nota || null,
+                tipo_pedido === 'Domicilio' ? cliente_direccion.trim() : null,
+                cliente_telefono?.trim() || null,
+                tipo_pedido === 'Domicilio' ? metodo_pago : null,
+                tipo_pedido === 'Domicilio' ? (nota || null) : null,
                 tipo_pedido,
                 tipo_pedido === 'Mesa' ? numero_mesa : null,
                 total
