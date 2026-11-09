@@ -154,29 +154,81 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
         );
 
 
-        const opcionesPorProducto = new Map();
+        // Preparar el detalle individual de cada producto
+        let total = 0;
 
-        for (const item of productos) {
+        const opcionesValidas = {
+            2: ['Café', 'Oreo', 'Milo'],
+            21: ['Mora', 'Mango', 'Lulo', 'Maracuyá'],
+            34: ['Mora', 'Mango', 'Lulo', 'Maracuyá']
+        };
+
+        const detalle = productos.map(item => {
+            const producto = catalogo.get(item.producto_id);
+
             const opcion = typeof item.opcion === 'string'
                 ? item.opcion.trim()
                 : '';
 
-            if (opcion) {
-                const opcionesValidas = {
-                    2: ['Café', 'Oreo', 'Milo'],
-                    21: ['Mora', 'Mango', 'Lulo', 'Maracuyá'],
-                    34: ['Mora', 'Mango', 'Lulo', 'Maracuyá']
-                };
+            const observacion = typeof item.observacion === 'string'
+                ? item.observacion.trim()
+                : '';
 
-                if (
+            // Validar observación
+            if (
+                typeof item.observacion !== 'undefined' &&
+                item.observacion !== null &&
+                typeof item.observacion !== 'string'
+            ) {
+                throw new Error('La observación del producto no es válida');
+            }
+
+            if (observacion.length > 300) {
+                throw new Error('La observación no puede superar 300 caracteres');
+            }
+
+            // Validar opciones del producto
+            if (
+                opcion &&
+                (
                     !opcionesValidas[item.producto_id] ||
                     !opcionesValidas[item.producto_id].includes(opcion)
-                ) {
-                    throw new Error('La opción seleccionada no es válida');
-                }
-
-                opcionesPorProducto.set(item.producto_id, opcion);
+                )
+            ) {
+                throw new Error('La opción seleccionada no es válida');
             }
+
+            const precio = Number(producto.precio);
+            const subtotal = precio * item.cantidad;
+
+            if (
+                !Number.isFinite(precio) ||
+                !Number.isSafeInteger(Math.round(subtotal * 100))
+            ) {
+                throw new Error('Precio o subtotal fuera de rango');
+            }
+
+            total += Math.round(subtotal * 100);
+
+            return {
+                producto_id: producto.id,
+                nombre: producto.nombre,
+                cantidad: item.cantidad,
+                precio_unitario: precio,
+                subtotal: Math.round(subtotal * 100) / 100,
+                opcion: opcion || null,
+                observacion: observacion || null
+            };
+        });
+
+        total = total / 100;
+
+        if (
+            !Number.isFinite(total) ||
+            !Number.isSafeInteger(Math.round(total * 100)) ||
+            total > 99999999.99
+        ) {
+            throw new Error('El total del pedido está fuera de rango');
         }
 
         let total = 0;
@@ -245,19 +297,20 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
 
         const pedido = resultadoPedido.rows[0];
 
-        // Guardar cada producto del pedido
+        // Guardar cada producto y su observación
         for (const item of detalle) {
             await conexion.query(
                 `INSERT INTO detalle_pedido (
-        pedido_id,
-        producto_id,
-        nombre_producto,
-        cantidad,
-        precio_unitario,
-        subtotal,
-        opcion
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            pedido_id,
+            producto_id,
+            nombre_producto,
+            cantidad,
+            precio_unitario,
+            subtotal,
+            opcion,
+            observacion
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
                 [
                     pedido.id,
                     item.producto_id,
@@ -265,7 +318,8 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
                     item.cantidad,
                     item.precio_unitario,
                     item.subtotal,
-                    item.opcion
+                    item.opcion,
+                    item.observacion
                 ]
             );
         }
@@ -311,13 +365,14 @@ router.get(
                 COALESCE(
                     json_agg(
                         json_build_object(
-                            'producto_id', d.producto_id,
-                            'nombre', d.nombre_producto,
-                            'opcion', d.opcion,
-                            'cantidad', d.cantidad,
-                            'precio', d.precio_unitario,
-                            'subtotal', d.subtotal
-                        )
+                         'producto_id', d.producto_id,
+                         'nombre', d.nombre_producto,
+                         'opcion', d.opcion,
+                         'cantidad', d.cantidad,
+                         'precio', d.precio_unitario,
+                         'subtotal', d.subtotal,
+                         'observacion', d.observacion
+                   )
                     ) FILTER (WHERE d.id IS NOT NULL),
                     '[]'::json
                 ) AS productos
