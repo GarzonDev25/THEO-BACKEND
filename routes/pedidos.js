@@ -153,7 +153,6 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
             ])
         );
 
-
         // Preparar el detalle individual de cada producto
         let total = 0;
 
@@ -231,44 +230,6 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
             throw new Error('El total del pedido está fuera de rango');
         }
 
-        let total = 0;
-
-        const detalle = [...cantidades.entries()].map(
-            ([productoId, cantidad]) => {
-                const producto = catalogo.get(productoId);
-                const precio = Number(producto.precio);
-                const subtotal = precio * cantidad;
-
-                if (
-                    !Number.isFinite(precio) ||
-                    !Number.isSafeInteger(Math.round(subtotal * 100))
-                ) {
-                    throw new Error('Precio o subtotal fuera de rango');
-                }
-
-                total += Math.round(subtotal * 100);
-
-                return {
-                    producto_id: producto.id,
-                    nombre: producto.nombre,
-                    cantidad,
-                    precio_unitario: precio,
-                    subtotal: Math.round(subtotal * 100) / 100,
-                    opcion: opcionesPorProducto.get(productoId) || null
-                };
-            }
-        );
-
-        total = total / 100;
-
-        if (
-            !Number.isFinite(total) ||
-            !Number.isSafeInteger(Math.round(total * 100)) ||
-            total > 99999999.99
-        ) {
-            throw new Error('El total del pedido está fuera de rango');
-        }
-
         // Crear el pedido
         const resultadoPedido = await conexion.query(
             `INSERT INTO pedidos (
@@ -301,16 +262,16 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
         for (const item of detalle) {
             await conexion.query(
                 `INSERT INTO detalle_pedido (
-            pedido_id,
-            producto_id,
-            nombre_producto,
-            cantidad,
-            precio_unitario,
-            subtotal,
-            opcion,
-            observacion
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+                    pedido_id,
+                    producto_id,
+                    nombre_producto,
+                    cantidad,
+                    precio_unitario,
+                    subtotal,
+                    opcion,
+                    observacion
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
                 [
                     pedido.id,
                     item.producto_id,
@@ -332,12 +293,16 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
             pedido,
             productos: detalle
         });
+
     } catch (error) {
         if (transaccionIniciada) {
             try {
                 await conexion.query('ROLLBACK');
             } catch (errorRollback) {
-                console.error('Error al revertir la transacción:', errorRollback.message);
+                console.error(
+                    'Error al revertir la transacción:',
+                    errorRollback.message
+                );
             }
         }
 
@@ -346,6 +311,7 @@ router.post('/', protegerRegistroPedido, async (req, res) => {
         res.status(500).json({
             mensaje: 'No se pudo registrar el pedido'
         });
+
     } finally {
         conexion.release();
     }
@@ -360,36 +326,39 @@ router.get(
     async (req, res) => {
         try {
             const resultado = await pool.query(`
-            SELECT
-                p.*,
-                COALESCE(
-                    json_agg(
-                        json_build_object(
-                         'producto_id', d.producto_id,
-                         'nombre', d.nombre_producto,
-                         'opcion', d.opcion,
-                         'cantidad', d.cantidad,
-                         'precio', d.precio_unitario,
-                         'subtotal', d.subtotal,
-                         'observacion', d.observacion
-                   )
-                    ) FILTER (WHERE d.id IS NOT NULL),
-                    '[]'::json
-                ) AS productos
-            FROM pedidos p
-            LEFT JOIN detalle_pedido d ON d.pedido_id = p.id
-            GROUP BY p.id
-            ORDER BY p.creado_en DESC
-        `);
+                SELECT
+                    p.*,
+                    COALESCE(
+                        json_agg(
+                            json_build_object(
+                                'producto_id', d.producto_id,
+                                'nombre', d.nombre_producto,
+                                'opcion', d.opcion,
+                                'cantidad', d.cantidad,
+                                'precio', d.precio_unitario,
+                                'subtotal', d.subtotal,
+                                'observacion', d.observacion
+                            )
+                        ) FILTER (WHERE d.id IS NOT NULL),
+                        '[]'::json
+                    ) AS productos
+                FROM pedidos p
+                LEFT JOIN detalle_pedido d ON d.pedido_id = p.id
+                GROUP BY p.id
+                ORDER BY p.creado_en DESC
+            `);
 
             res.json(resultado.rows);
+
         } catch (error) {
             console.error('Error al consultar pedidos:', error.message);
+
             res.status(500).json({
                 mensaje: 'No se pudieron consultar los pedidos'
             });
         }
-    });
+    }
+);
 
 
 // Actualizar el estado de un pedido
@@ -425,9 +394,9 @@ router.patch(
         try {
             const resultado = await pool.query(
                 `UPDATE pedidos
-             SET estado = $1
-             WHERE id = $2
-             RETURNING *`,
+                 SET estado = $1
+                 WHERE id = $2
+                 RETURNING *`,
                 [estado, id]
             );
 
@@ -441,6 +410,7 @@ router.patch(
                 mensaje: 'Estado actualizado correctamente',
                 pedido: resultado.rows[0]
             });
+
         } catch (error) {
             console.error('Error al actualizar el estado:', error.message);
 
@@ -448,8 +418,7 @@ router.patch(
                 mensaje: 'No se pudo actualizar el estado del pedido'
             });
         }
-    });
-
-
+    }
+);
 
 module.exports = router;
