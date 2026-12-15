@@ -10,12 +10,12 @@ const PORT = process.env.PORT || 3000;
 
 app.use(cors({
     origin: [
+        'https://theo-frontend-tau.vercel.app',
         'https://theofrontend.vercel.app',
         'http://127.0.0.1:5500',
         'http://localhost:5500'
     ]
 }));
-
 
 app.use(express.json());
 
